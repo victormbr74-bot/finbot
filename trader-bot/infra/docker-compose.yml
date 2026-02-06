@@ -1,0 +1,75 @@
+version: '3.9'
+
+services:
+  # Bot Core - API Python com FastAPI
+  bot-core:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.bot
+    container_name: trader-bot-core
+    ports:
+      - "8000:8000"
+    environment:
+      # Configuração
+      BOT_API_HOST: 0.0.0.0
+      BOT_API_PORT: 8000
+      BOT_MODE: PAPER
+      LOG_LEVEL: INFO
+
+      # Credenciais (NUNCA commitar em produção!)
+      # Descomente e configure em .env.local se usar LIVE mode
+      # BINANCE_API_KEY: ${BINANCE_API_KEY:-}
+      # BINANCE_API_SECRET: ${BINANCE_API_SECRET:-}
+      # XP_API_KEY: ${XP_API_KEY:-}
+      # XP_API_TOKEN: ${XP_API_TOKEN:-}
+    
+    volumes:
+      # Persistir logs e banco de dados
+      - ./volumes/bot-logs:/app/logs
+      - ./volumes/bot-data:/app/data
+    
+    networks:
+      - trader-network
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Control Panel - Web UI React/Vite
+  control-panel:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.panel
+    container_name: trader-control-panel
+    ports:
+      - "3000:3000"
+    environment:
+      # URL da API do bot (acesso pelo container)
+      VITE_BOT_API_URL: http://bot-core:8000
+    
+    depends_on:
+      bot-core:
+        condition: service_healthy
+    
+    networks:
+      - trader-network
+    
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+networks:
+  trader-network:
+    driver: bridge
+
+volumes:
+  bot-logs:
+    driver: local
+  bot-data:
+    driver: local

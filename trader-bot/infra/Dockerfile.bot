@@ -1,0 +1,41 @@
+# Builder stage
+FROM python:3.11-slim as builder
+
+WORKDIR /app
+
+# Instalar dependências do sistema
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copiar requirements
+COPY services/bot-core/requirements.txt .
+
+# Instalar Python dependencies
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Runtime stage
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Criar diretórios para dados e logs
+RUN mkdir -p /app/logs /app/data
+
+# Copiar ambiente Python do builder
+COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+COPY --from=builder /usr/local/bin /usr/local/bin
+
+# Copiar código do bot
+COPY services/bot-core/bot ./bot
+COPY services/bot-core/.env.example .env.example
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD python -c "import requests; requests.get('http://localhost:8000/health', timeout=5)" || exit 1
+
+# Expor porta
+EXPOSE 8000
+
+# Entry point
+CMD ["python", "-m", "bot.main"]

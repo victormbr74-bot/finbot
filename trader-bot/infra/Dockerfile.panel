@@ -1,0 +1,44 @@
+# Builder stage
+FROM node:20-alpine as builder
+
+WORKDIR /app
+
+# Copiar package files
+COPY apps/control-panel/package*.json ./
+COPY apps/control-panel/tsconfig*.json ./
+COPY apps/control-panel/vite.config.ts ./
+
+# Instalar dependências
+RUN npm ci
+
+# Copiar código
+COPY apps/control-panel/index.html ./
+COPY apps/control-panel/src ./src
+COPY apps/control-panel/public ./public
+
+# Build
+RUN npm run build
+
+# Runtime stage
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Instalar serve para servir arquivos estáticos
+RUN npm install -g serve
+
+# Copiar build do builder
+COPY --from=builder /app/dist ./dist
+
+# .env.example para referência
+COPY apps/control-panel/.env.example .env.example
+
+# Expor porta
+EXPOSE 3000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+    CMD wget --quiet --tries=1 --spider http://localhost:3000 || exit 1
+
+# Servir app
+CMD ["serve", "-s", "dist", "-l", "3000"]
